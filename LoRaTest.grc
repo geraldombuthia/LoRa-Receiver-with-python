@@ -96,6 +96,95 @@ blocks:
     coordinate: [1056, 136.0]
     rotation: 0
     state: enabled
+- name: epy_block_0
+  id: epy_block
+  parameters:
+    _source_code: "\"\"\"\nEmbedded Python Blocks:\nEach time this file is saved,\
+      \ GRC will instantiate the first class it finds\nto get ports and parameters\
+      \ of your block.\n\"\"\"\n\nimport struct\nimport threading\nimport requests\n\
+      from gnuradio import gr\nimport pmt\n\n\n# Protocol constants matching lora_protocol.h\n\
+      MAGIC = bytes([0xAA, 0xBB])\nPROTOCOL_VERSION = 0x01\nPACKET_TELEMETRY = 0x01\n\
+      \nHEADER_FMT = '<2sBBHHBBBB'          # 12 bytes\nTELEMETRY_FMT = '<hHIhHiiiBBBB'\
+      \     # 28 bytes\nCRC_SIZE = 2\n\nHEADER_SIZE = struct.calcsize(HEADER_FMT)\n\
+      TELEMETRY_SIZE = struct.calcsize(TELEMETRY_FMT)\nMIN_PACKET_SIZE = HEADER_SIZE\
+      \ + CRC_SIZE\n\n\ndef crc16_ccitt(data: bytes) -> int:\n    \"\"\"CRC16-CCITT,\
+      \ poly 0x1021, init 0xFFFF, no reflection.\"\"\"\n    crc = 0xFFFF\n    for\
+      \ byte in data:\n        crc ^= byte << 8\n        for _ in range(8):\n    \
+      \        if crc & 0x8000:\n                crc = ((crc << 1) ^ 0x1021) & 0xFFFF\n\
+      \            else:\n                crc = (crc << 1) & 0xFFFF\n    return crc\n\
+      \n\nclass blk(gr.basic_block):\n    \"\"\"LoRa telemetry decoder - decodes lora_packet_t\
+      \ and POSTs JSON\"\"\"\n\n    def __init__(self, dashboard_url='http://localhost:3000/telemetry'):\n\
+      \        gr.basic_block.__init__(\n            self,\n            name='LoRa\
+      \ Telemetry Decoder',\n            in_sig=None,\n            out_sig=None\n\
+      \        )\n        self.dashboard_url = dashboard_url\n\n        self.message_port_register_in(pmt.intern(\"\
+      pdu_in\"))\n        self.set_msg_handler(pmt.intern(\"pdu_in\"), self.handle_pdu)\n\
+      \n    def handle_pdu(self, pdu):\n        print(\"!!!!! v3 FINAL HANDLER !!!!!\"\
+      )\n\n        # extract raw bytes \u2014 symbol_to_string raises UnicodeDecodeError\n\
+      \        # for binary data \u22650x80, but e.object contains the raw bytes\n\
+      \        try:\n            s = pmt.symbol_to_string(pdu)\n            data =\
+      \ s.encode('latin-1')\n        except UnicodeDecodeError as e:\n           \
+      \ data = e.object\n        except Exception as e:\n            print(f\"[lora_decoder]\
+      \ PDU read error: {e}\")\n            return\n\n        if len(data) < MIN_PACKET_SIZE:\n\
+      \            print(f\"[lora_decoder] packet too short: {len(data)} bytes\")\n\
+      \            return\n\n        # --- parse header ---\n        magic, version,\
+      \ pkt_type, src_id, dst_id, seq_num, \\\n            chunk_idx, total_chunks,\
+      \ payload_len = \\\n            struct.unpack(HEADER_FMT, data[:HEADER_SIZE])\n\
+      \n        if magic != MAGIC:\n            print(f\"[lora_decoder] bad magic:\
+      \ {magic.hex()}\")\n            return\n\n        if version != PROTOCOL_VERSION:\n\
+      \            print(f\"[lora_decoder] unsupported version: {version}\")\n   \
+      \         return\n\n        expected_len = HEADER_SIZE + payload_len + CRC_SIZE\n\
+      \        if len(data) < expected_len:\n            print(f\"[lora_decoder] packet\
+      \ shorter than declared: \"\n                  f\"have {len(data)}, need {expected_len}\"\
+      )\n            return\n\n        # --- CRC check ---\n        crc_offset = HEADER_SIZE\
+      \ + payload_len\n        received_crc = struct.unpack('<H', data[crc_offset:crc_offset\
+      \ + 2])[0]\n        computed_crc = crc16_ccitt(data[:crc_offset])\n\n      \
+      \  if computed_crc != received_crc:\n            print(f\"[lora_decoder] CRC\
+      \ mismatch: \"\n                  f\"computed=0x{computed_crc:04X} received=0x{received_crc:04X}\"\
+      )\n            return\n\n        if pkt_type == PACKET_TELEMETRY:\n        \
+      \    self._handle_telemetry(data, src_id, dst_id, seq_num, payload_len)\n  \
+      \      else:\n            print(f\"[lora_decoder] unhandled packet type: 0x{pkt_type:02X}\"\
+      )\n\n    def _handle_telemetry(self, data, src_id, dst_id, seq_num, payload_len):\n\
+      \        if payload_len != TELEMETRY_SIZE:\n            print(f\"[lora_decoder]\
+      \ telemetry length mismatch: \"\n                  f\"got {payload_len}, expected\
+      \ {TELEMETRY_SIZE}\")\n            return\n\n        payload_bytes = data[HEADER_SIZE:HEADER_SIZE\
+      \ + TELEMETRY_SIZE]\n\n        bme_temp, bme_humidity, bme_pressure, dht_temp,\
+      \ dht_humidity, \\\n            gps_lat, gps_lon, gps_alt, gps_satellites, gps_fix,\
+      \ \\\n            relay_active, sensor_status = struct.unpack(TELEMETRY_FMT,\
+      \ payload_bytes)\n\n        telemetry = {\n            'src_id': src_id,\n \
+      \           'dst_id': dst_id,\n            'seq_num': seq_num,\n           \
+      \ 'bme_temp': bme_temp / 100.0,\n            'bme_humidity': bme_humidity /\
+      \ 100.0,\n            'bme_pressure': bme_pressure / 100.0,\n            'dht_temp':\
+      \ dht_temp / 100.0,\n            'dht_humidity': dht_humidity / 100.0,\n   \
+      \         'gps_lat': gps_lat / 100000.0,\n            'gps_lon': gps_lon / 100000.0,\n\
+      \            'gps_alt': gps_alt / 100.0,\n            'gps_satellites': gps_satellites,\n\
+      \            'gps_fix': bool(gps_fix),\n            'relay_active': bool(relay_active),\n\
+      \            'sensor_status': sensor_status,\n        }\n\n        print(f\"\
+      [lora_decoder] telemetry seq:{seq_num} src:0x{src_id:04X} \"\n             \
+      \ f\"bme_temp:{telemetry['bme_temp']:.2f} \"\n              f\"bme_pressure:{telemetry['bme_pressure']:.2f}\
+      \ \"\n              f\"dht_temp:{telemetry['dht_temp']:.2f}\")\n\n        threading.Thread(\n\
+      \            target=self._post_telemetry,\n            args=(telemetry,),\n\
+      \            daemon=True\n        ).start()\n\n    def _post_telemetry(self,\
+      \ telemetry):\n        try:\n            resp = requests.post(self.dashboard_url,\
+      \ json=telemetry, timeout=2)\n            if resp.status_code != 200:\n    \
+      \            print(f\"[lora_decoder] dashboard returned {resp.status_code}\"\
+      )\n        except requests.exceptions.RequestException as e:\n            print(f\"\
+      [lora_decoder] POST failed: {e}\")"
+    affinity: ''
+    alias: ''
+    comment: ''
+    dashboard_url: '"http://localhost:3000/telemetry"'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: ('LoRa Telemetry Decoder', 'blk', [('dashboard_url', "'http://localhost:3000/telemetry'")],
+      [('pdu_in', 'message', 1)], [], 'LoRa telemetry decoder - decodes lora_packet_t
+      and POSTs JSON', ['dashboard_url'])
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1056, 368.0]
+    rotation: 0
+    state: enabled
 - name: lora_rx_0
   id: lora_rx
   parameters:
@@ -587,6 +676,7 @@ blocks:
 
 connections:
 - [lora_rx_0, out, blocks_message_debug_1, print]
+- [lora_rx_0, out, epy_block_0, pdu_in]
 - [low_pass_filter_0, '0', lora_rx_0, '0']
 - [osmosdr_source_0, '0', low_pass_filter_0, '0']
 - [osmosdr_source_0, '0', qtgui_freq_sink_x_0, '0']

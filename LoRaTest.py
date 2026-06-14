@@ -21,6 +21,7 @@ from PyQt5 import Qt
 from argparse import ArgumentParser
 from gnuradio.eng_arg import eng_float, intx
 from gnuradio import eng_notation
+import LoRaTest_epy_block_0 as epy_block_0  # embedded python block
 import gnuradio.lora_sdr as lora_sdr
 import osmosdr
 import time
@@ -139,6 +140,7 @@ class LoRaTest(gr.top_block, Qt.QWidget):
                 window.WIN_HAMMING,
                 6.76))
         self.lora_rx_0 = lora_sdr.lora_sdr_lora_rx( bw=bw, cr=1, has_crc=True, impl_head=False, pay_len=255, samp_rate=1000000, sf=7, sync_word=[0x12], soft_decoding=True, ldro_mode=2, print_rx=[True,True])
+        self.epy_block_0 = epy_block_0.blk(dashboard_url="http://localhost:3000/telemetry")
         self.blocks_message_debug_1 = blocks.message_debug(True, gr.log_levels.info)
 
 
@@ -146,6 +148,7 @@ class LoRaTest(gr.top_block, Qt.QWidget):
         # Connections
         ##################################################
         self.msg_connect((self.lora_rx_0, 'out'), (self.blocks_message_debug_1, 'print'))
+        self.msg_connect((self.lora_rx_0, 'out'), (self.epy_block_0, 'pdu_in'))
         self.connect((self.low_pass_filter_0, 0), (self.lora_rx_0, 0))
         self.connect((self.osmosdr_source_0, 0), (self.low_pass_filter_0, 0))
         self.connect((self.osmosdr_source_0, 0), (self.qtgui_freq_sink_x_0, 0))

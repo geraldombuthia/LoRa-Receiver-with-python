@@ -1,0 +1,15 @@
+{
+  "name": "telemetry-server",
+  "version": "1.0.0",
+  "description": "Simple server to receive and log LoRa telemetry from GNU Radio",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "Gerald mbuthia",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.2.1"
+  }
+}
