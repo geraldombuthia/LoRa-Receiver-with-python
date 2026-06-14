@@ -17,3 +17,38 @@ python3 -c "import lora_sdr; print(lora_sdr.__version__)"
 python3 examples/lora_receiver.py
 ```
 
+# Usage
+To use the LoRa receiver, run the following command in your terminal:
+
+```bash
+python3 LoRaTest.py
+```
+
+You should see this in the logs depending on your LoRa transmitter.
+```bash
+--------Header--------
+Payload length: 11
+CRC presence:   0
+Coding rate:    1
+Header checksum valid!
+
+rx msg: HELLO WORLD
+******* MESSAGE DEBUG PRINT ********
+HELLO WORLD
+************************************
+
+```
+
+Note the settings are as follows for the transmitter to work with the receiver with no changes:
+- Spreading Factor: 7
+- Bandwidth: 500 kHz
+- Coding Rate: 4/5
+- Preamble Length: 8
+- Sync Word: 0x12
+- CRC: Disabled
+- Header: Enabled
+- Payload: "HELLO WORLD"
+- Frequency: 433 MHz
+- Inverse IQ: Disabled
+# Contributing
+Contributions are welcome! Please open an issue or submit a pull request for any improvements or bug fixes.
