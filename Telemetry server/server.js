@@ -11,6 +11,9 @@ const MAX_LOG_SIZE = 100;
 
 app.post('/telemetry', (req, res) => {
     const data = req.body;
+
+    console.log("This is the raw bodyy");
+    console.log(data);
     const timestamp = new Date().toISOString();
 
     const entry = { timestamp, ...data };
@@ -27,6 +30,7 @@ app.post('/telemetry', (req, res) => {
     console.log(`bme_temp:       ${data.bme_temp} °C`);
     console.log(`bme_humidity:   ${data.bme_humidity} %`);
     console.log(`bme_pressure:   ${data.bme_pressure} hPa`);
+    console.log(`bme_altitude:   ${data.bme_altitude} m`);
     console.log(`dht_temp:       ${data.dht_temp} °C`);
     console.log(`dht_humidity:   ${data.dht_humidity} %`);
     console.log(`gps_lat:        ${data.gps_lat}`);
